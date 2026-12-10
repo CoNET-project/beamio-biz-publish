@@ -309,7 +309,7 @@ PY
 )"
   neg_email="negctl-local"
   local src_file
-  src_file="$(git -C "$CLONE" ls-files 'src/*.ts' 'src/*.tsx' 'src/*.js' | head -n 1)"
+  src_file="$(git -C "$CLONE" ls-files 'src/*.ts' 'src/*.tsx' 'src/*.js' | sed -n '1p')"
   [ -n "$src_file" ] || { echo "NEGCTL-NO-SOURCE" >&2; exit 1; }
   local idx
   idx="$(mktemp)"

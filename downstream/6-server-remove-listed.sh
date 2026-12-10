@@ -27,7 +27,7 @@ hash_stdin() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{p
 hash_file() { hash_stdin < "$1"; }
 owner_pair() { if stat -c '%u' "$1" >/dev/null 2>&1; then stat -c '%u:%g' "$1"; else stat -f '%u:%g' "$1"; fi; }
 
-# ---- CB BEGIN shared publish-record block (byte-identical across the five scripts) ----
+# ---- CB BEGIN shared publish-record block (byte-identical across the six scripts) ----
 REC_KEYS="VERSION COMMIT TREE PARENT BASE_VERSION BASE_COMMIT10 BASE_MAIN BASE_MANIFEST_SHA BASE_INDEX_SHA BASE_PUBLISH_COUNT MANIFEST_SHA PUBLISH_COUNT YARN_LOCK_SHA NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA"
 usage_fail() { echo "USAGE-ERROR: $*" >&2; exit 2; }
 load_record() { # arg: record file. KEY=VALUE lines; whitelist keys exactly once; typed values; reject shell metacharacters; never source the file

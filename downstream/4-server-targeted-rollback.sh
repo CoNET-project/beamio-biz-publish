@@ -18,9 +18,10 @@ CONFIRM=""
 
 hash_stdin() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{print $1}'; else shasum -a 256 | awk '{print $1}'; fi; }
 hash_file() { hash_stdin < "$1"; }
+mode_of() { if stat -c '%a' "$1" >/dev/null 2>&1; then stat -c '%a' "$1"; else stat -f '%OLp' "$1"; fi; }
 owner_pair() { if stat -c '%u' "$1" >/dev/null 2>&1; then stat -c '%u:%g' "$1"; else stat -f '%u:%g' "$1"; fi; }
 
-# ---- CB BEGIN shared publish-record block (byte-identical across the five scripts) ----
+# ---- CB BEGIN shared publish-record block (byte-identical across the six scripts) ----
 REC_KEYS="VERSION COMMIT TREE PARENT BASE_VERSION BASE_COMMIT10 BASE_MAIN BASE_MANIFEST_SHA BASE_INDEX_SHA BASE_PUBLISH_COUNT MANIFEST_SHA PUBLISH_COUNT YARN_LOCK_SHA NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA"
 usage_fail() { echo "USAGE-ERROR: $*" >&2; exit 2; }
 load_record() { # arg: record file. KEY=VALUE lines; whitelist keys exactly once; typed values; reject shell metacharacters; never source the file
@@ -134,13 +135,28 @@ fi
 
 : > "$DEST/rollback-order.txt"
 restore_one() {
-  local rel="$1" src dest tmp
+  local rel="$1" src dest tmp mode tmp_sha src_sha
   src="$DEST/tree/$rel"
   dest="$APP_DIR/$rel"
   [ -f "$src" ] && [ ! -L "$src" ] || { echo "BACKUP-FILE-MISSING" >&2; exit 1; }
   mkdir -p "$(dirname "$dest")"
   tmp="$(mktemp "${APP_DIR}/.beamio-rollback.XXXXXX")"
-  cp "$src" "$tmp"
+  if ! cp "$src" "$tmp"; then
+    rm -f "$tmp"
+    echo "ROLLBACK-STAGE-FAILED: $rel" >&2
+    exit 1
+  fi
+  mode="$(mode_of "$src")"
+  if ! chmod "$mode" "$tmp"; then
+    rm -f "$tmp"
+    echo "ROLLBACK-STAGE-FAILED: $rel" >&2
+    exit 1
+  fi
+  if ! tmp_sha="$(hash_file "$tmp")" || ! src_sha="$(hash_file "$src")" || [ "$tmp_sha" != "$src_sha" ]; then
+    rm -f "$tmp"
+    echo "ROLLBACK-TEMP-HASH-MISMATCH: $rel" >&2
+    exit 1
+  fi
   mv -f "$tmp" "$dest"
   printf '%s\n' "$rel" >> "$DEST/rollback-order.txt"
 }

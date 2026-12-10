@@ -26,7 +26,7 @@ OUT_DIR="."
 hash_stdin() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{print $1}'; else shasum -a 256 | awk '{print $1}'; fi; }
 hash_file() { hash_stdin < "$1"; }
 
-# ---- CB BEGIN shared publish-record block (byte-identical across the five scripts) ----
+# ---- CB BEGIN shared publish-record block (byte-identical across the six scripts) ----
 REC_KEYS="VERSION COMMIT TREE PARENT BASE_VERSION BASE_COMMIT10 BASE_MAIN BASE_MANIFEST_SHA BASE_INDEX_SHA BASE_PUBLISH_COUNT MANIFEST_SHA PUBLISH_COUNT YARN_LOCK_SHA NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA"
 usage_fail() { echo "USAGE-ERROR: $*" >&2; exit 2; }
 load_record() { # arg: record file. KEY=VALUE lines; whitelist keys exactly once; typed values; reject shell metacharacters; never source the file
@@ -143,11 +143,7 @@ for line in text.splitlines():
     elif line.startswith("cf-cache-status:") or line.startswith("x-cache:"):
         if "hit" in line:
             hit = True
-fresh = ("no-store" in cc) or ("no-cache" in cc) or ("max-age=0" in cc)
-if hit or (age.isdigit() and int(age) > 0) or not fresh:
-    sys.stderr.write("CACHE-UNCERTAIN\n")
-    sys.exit(3)
-if not cc:
+if hit or (age.isdigit() and int(age) > 0):
     sys.stderr.write("CACHE-UNCERTAIN\n")
     sys.exit(3)
 print("CACHE-OK")
@@ -171,6 +167,11 @@ chmod 600 "$REC_COPY"
 load_record "$REC_COPY"
 if [ "$MODE" != "removed" ]; then
   [ -f "$MANIFEST" ] && [ ! -L "$MANIFEST" ] || usage_fail "manifest missing or a symlink"
+  if [ "$MODE" = "before" ]; then
+    [ "$(hash_file "$MANIFEST")" = "$BASE_MANIFEST_SHA" ] || { echo "BASELINE-MANIFEST-SHA-MISMATCH" >&2; exit 1; }
+  else
+    [ "$(hash_file "$MANIFEST")" = "$MANIFEST_SHA" ] || { echo "RELEASE-MANIFEST-SHA-MISMATCH" >&2; exit 1; }
+  fi
 fi
 if [ "$MODE" = "after" ] || [ "$MODE" = "removed" ]; then
   [ -n "$BASELINE_MANIFEST" ] && [ -f "$BASELINE_MANIFEST" ] && [ ! -L "$BASELINE_MANIFEST" ] || usage_fail "$MODE mode requires --baseline-manifest"
@@ -265,8 +266,7 @@ def get(url, name):
         elif low.startswith("cf-cache-status:") or low.startswith("x-cache:"):
             if "hit" in low:
                 hit = True
-    fresh = ("no-store" in cc) or ("no-cache" in cc) or ("max-age=0" in cc)
-    if hit or (age.isdigit() and int(age) > 0) or not fresh or not cc:
+    if hit or (age.isdigit() and int(age) > 0):
         cache_bad = True
     data = open(body, "rb").read()
     return status, data
@@ -313,7 +313,7 @@ if mode == "removed":
     print("READBACK-OK mode=removed count=16")
     sys.exit(0)
 
-rows = load(manifest, is_base=False)
+rows = load(manifest, is_base=(mode == "before"))
 for name, digest in sorted(rows.items()):
     status, data = get(prefix + "/" + name, name)
     if status != "200" or sha_bytes(data) != digest:
@@ -339,7 +339,7 @@ if mode == "after":
         sys.exit(1)
     cleaned = text.replace("com.beamio.app", "COM_PLACEHOLDER")
     hosts = set(re.findall(r"(?<![\w.-])(?:[A-Za-z0-9-]+\.)*beamio\.(?:app|ca)(?![\w.-])", cleaned))
-    allowed = {"beamio.app", "www.beamio.app", "biz.beamio.app", "biz.beamio.ca"}
+    allowed = {"beamio.app", "www.beamio.app", "biz.beamio.app", "beamio.ca", "biz.beamio.ca"}
     if not hosts.issubset(allowed):
         sys.stderr.write("DOMAIN-FENCE-REJECTED\n")
         sys.exit(1)

@@ -55,7 +55,7 @@ import os, re, sys
 root = sys.argv[1]
 at = chr(64)
 support = "support" + at + "beamio.app"
-allowed = {"beamio.app", "www.beamio.app", "biz.beamio.app", "biz.beamio.ca"}
+allowed = {"beamio.app", "www.beamio.app", "biz.beamio.app", "beamio.ca", "biz.beamio.ca"}
 host_re = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9-]+\.)*beamio\.(?:app|ca)(?![\w.-])")
 if not os.path.isdir(root):
     sys.stderr.write("DOMAIN-FENCE-REJECTED\n")
@@ -83,7 +83,7 @@ print("DOMAIN-FENCE-OK")
 PY
 }
 
-# ---- CB BEGIN shared publish-record block (byte-identical across the five scripts) ----
+# ---- CB BEGIN shared publish-record block (byte-identical across the six scripts) ----
 REC_KEYS="VERSION COMMIT TREE PARENT BASE_VERSION BASE_COMMIT10 BASE_MAIN BASE_MANIFEST_SHA BASE_INDEX_SHA BASE_PUBLISH_COUNT MANIFEST_SHA PUBLISH_COUNT YARN_LOCK_SHA NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA"
 usage_fail() { echo "USAGE-ERROR: $*" >&2; exit 2; }
 load_record() { # arg: record file. KEY=VALUE lines; whitelist keys exactly once; typed values; reject shell metacharacters; never source the file
@@ -150,6 +150,7 @@ EOF
 stage_record() {
   printf '%s' "$RECORD_SHA" | grep -Eq '^[0-9a-f]{64}$' || usage_fail "record sha256 has wrong format"
   REC_COPY="$(mktemp)"
+  trap 'rm -f "$REC_COPY"' EXIT
   cp "$RECORD_FILE" "$REC_COPY"
   chmod 600 "$REC_COPY"
   [ "$(hash_file "$REC_COPY")" = "$RECORD_SHA" ] || { echo "RECORD-SHA-MISMATCH" >&2; exit 1; }

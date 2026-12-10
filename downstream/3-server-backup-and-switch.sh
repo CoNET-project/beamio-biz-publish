@@ -31,7 +31,7 @@ mode_of() { if stat -c '%a' "$1" >/dev/null 2>&1; then stat -c '%a' "$1"; else s
 mtime_of() { if stat -c '%Y' "$1" >/dev/null 2>&1; then stat -c '%Y' "$1"; else stat -f '%m' "$1"; fi; }
 abspath() { python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$1"; }
 
-# ---- CB BEGIN shared publish-record block (byte-identical across the five scripts) ----
+# ---- CB BEGIN shared publish-record block (byte-identical across the six scripts) ----
 REC_KEYS="VERSION COMMIT TREE PARENT BASE_VERSION BASE_COMMIT10 BASE_MAIN BASE_MANIFEST_SHA BASE_INDEX_SHA BASE_PUBLISH_COUNT MANIFEST_SHA PUBLISH_COUNT YARN_LOCK_SHA NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA"
 usage_fail() { echo "USAGE-ERROR: $*" >&2; exit 2; }
 load_record() { # arg: record file. KEY=VALUE lines; whitelist keys exactly once; typed values; reject shell metacharacters; never source the file
@@ -431,8 +431,11 @@ apply_one() {
   [ -n "$want" ] || { echo "SWITCH-MISSING-HASH: $rel" >&2; exit 1; }
   mkdir -p "$(dirname "$dest")"
   tmp="$(mktemp "${APP_DIR}/.beamio-release.XXXXXX")"
-  cp "$RELEASE_DIR/$rel" "$tmp"
-  chmod "$mode" "$tmp"
+  if ! cp "$RELEASE_DIR/$rel" "$tmp" || ! chmod "$mode" "$tmp"; then
+    rm -f "$tmp"
+    echo "TEMP-STAGE-FAILED: $rel" >&2
+    exit 1
+  fi
   [ "$(hash_file "$tmp")" = "$want" ] || { rm -f "$tmp"; echo "TEMP-HASH-MISMATCH: $rel" >&2; exit 1; }
   mv -f "$tmp" "$dest"
   printf '%s\n' "$rel" >> "$DEST/switch-order.txt"

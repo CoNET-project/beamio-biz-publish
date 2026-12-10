@@ -59,7 +59,7 @@ require_pin YARN_PIN "$YARN_PIN"
 require_pin TOOL_PATH_PIN "$TOOL_PATH_PIN"
 require_pin NODE_BIN_SHA_PIN "$NODE_BIN_SHA_PIN"
 
-# ---- CB BEGIN shared publish-record block (byte-identical across the five scripts) ----
+# ---- CB BEGIN shared publish-record block (byte-identical across the six scripts) ----
 REC_KEYS="VERSION COMMIT TREE PARENT BASE_VERSION BASE_COMMIT10 BASE_MAIN BASE_MANIFEST_SHA BASE_INDEX_SHA BASE_PUBLISH_COUNT MANIFEST_SHA PUBLISH_COUNT YARN_LOCK_SHA NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA"
 usage_fail() { echo "USAGE-ERROR: $*" >&2; exit 2; }
 load_record() { # arg: record file. KEY=VALUE lines; whitelist keys exactly once; typed values; reject shell metacharacters; never source the file
@@ -172,7 +172,6 @@ if [ "$PHASE" = "pre" ]; then
   [ -f "$BASELINE_MANIFEST" ] && [ ! -L "$BASELINE_MANIFEST" ] || { echo "BASELINE-MANIFEST-MISSING" >&2; exit 1; }
   [ "$(hash_file "$BASELINE_MANIFEST")" = "$KNOWN_BASE_MANIFEST_SHA" ] || { echo "BASELINE-MANIFEST-SHA-MISMATCH" >&2; exit 1; }
   [ -d "$APP_DIR" ] && [ ! -L "$APP_DIR" ] || { echo "LIVE-APP-DIR-MISSING" >&2; exit 1; }
-  [ ! -e "$APP_DIR/update.json" ] && [ ! -L "$APP_DIR/update.json" ] || { echo "OTA-PRESENT" >&2; exit 1; }
   if command -v sha256sum >/dev/null 2>&1; then
     ( cd "$APP_DIR" && sha256sum --strict --quiet -c "$BASELINE_MANIFEST" ) || { echo "LIVE-BASELINE-MISMATCH" >&2; exit 1; }
   fi

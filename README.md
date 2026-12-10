@@ -6,17 +6,26 @@ Server-side publish scripts for the Beamio merchant console. The server clones a
 
 ## Order
 
-1. `downstream/1-server-precheck.sh --phase pre` checks the recorded commit, the live baseline, and the toolchain.
-2. `2-server-build.sh` installs with `yarn install --frozen-lockfile`, runs the test suite, runs the freeze scan and four local probes, then builds twice.
-3. `downstream/1-server-precheck.sh --phase post` checks the accepted build against the same record.
-4. `downstream/3-server-backup-and-switch.sh` backs up the live directory and switches files. `index.html` is written last.
-5. `downstream/5-public-readback.sh after` reads `https://biz.beamio.ca/biz/` only.
+1. `downstream/1-server-precheck.sh --phase pre` checks the toolchain (including `NODE_BIN_SHA_PIN`), the recorded commit, the 94-file `0.55.340` baseline (`$HOME/biz-domain-ca-release-e2caa8dc/build.sha256`), and the 7 known residual files (`UNEXPECTED-EXTRA` if anything else or any hash differs).
+2. `2-server-build.sh` verifies `NODE_BIN_SHA_PIN` before running `node`, installs with `yarn install --frozen-lockfile`, runs the test suite, runs the freeze scan and four local probes, then builds twice.
+3. `downstream/5-public-readback.sh before` reads `https://biz.beamio.ca/biz/` only and produces `READBACK-RESULT.txt`.
+4. `downstream/1-server-precheck.sh --phase post` checks the accepted build against the same record.
+5. `downstream/3-server-backup-and-switch.sh` builds both per-file `replaced/` (plus `tree/` for step 4) and the full-directory rollback point `$HOME/biz-backups/full-0.55.340-<UTC>/`, verifies both against the 94-file baseline and 7 extra files (`BACKUP-VERIFY-FAILED` on mismatch before switching), switches files with `index.html` last, and records `status=switched` in `SWITCH-RESULT.txt`.
+6. `downstream/5-public-readback.sh after` reads `https://biz.beamio.ca/biz/` only.
+7. `downstream/6-server-remove-listed.sh` runs only after switch (`SWITCH-RESULT.txt` has `status=switched`), backs up each of the 16 listed files into `$HOME/biz-backups/<backup-id>/removed/` with sha256 verification before single-file removal, and skips `IN-NEW-BUILD` or refuses `SHA-MISMATCH`.
+8. `downstream/5-public-readback.sh --removed` checks all 16 paths on `https://biz.beamio.ca/biz/` (`REMOVED-404`, `SPA-FALLBACK-OK`, or exits non-zero on `STILL-SERVED`; exits 3 on `CACHE-UNCERTAIN`).
 
-To roll back one switch, run `downstream/4-server-targeted-rollback.sh` with `--confirm` set to that backup id, then run the readback script in `before` mode.
+> G1b 执行前，Peter 须在 Biz 页签直接确认这 16 个文件；未经该确认不得运行本脚本（`downstream/6-server-remove-listed.sh`）。
+
+To roll back one switch, run `downstream/4-server-targeted-rollback.sh` with `--confirm` set to that backup id, then run the readback script in `before` mode. Step 4 stays unchanged and restores from `$HOME/biz-backups/<backup-id>/tree/` using `changed.list`.
+
+## Full-Directory Rollback Point
+
+Before switching, step 3 copies the entire live biz directory (preserving ownership, permissions, and timestamps) to `$HOME/biz-backups/full-0.55.340-<UTC>/`, runs `sha256sum -c` on the 94-file baseline inside that copy, and checks each of the 7 extra files, writing verification records alongside the backup. This full-directory snapshot is for manual recovery reference only; `downstream/4-server-targeted-rollback.sh` does not read it automatically.
 
 ## Record
 
-All five scripts read one `KEY=VALUE` record. They check a private copy against `--record-sha256` and never source the file. The keys are:
+All six scripts read one `KEY=VALUE` record. They check a private copy against `--record-sha256` and never source the file. The keys are:
 
 `VERSION` `COMMIT` `TREE` `PARENT` `BASE_VERSION` `BASE_COMMIT10` `BASE_MAIN` `BASE_MANIFEST_SHA` `BASE_INDEX_SHA` `BASE_PUBLISH_COUNT` `MANIFEST_SHA` `PUBLISH_COUNT` `YARN_LOCK_SHA` `NEW_MAIN` `NEW_MAIN_SHA` `NEW_INDEX_SHA`
 
@@ -24,16 +33,25 @@ All five scripts read one `KEY=VALUE` record. They check a private copy against 
 
 | Script | Required | Optional stand-in |
 | --- | --- | --- |
-| 1 | `--record`, `--record-sha256`, `--phase pre\|post` | `--app-dir`; post also needs `--release-dir` |
+| 1 | `--record`, `--record-sha256`, `--phase pre\|post` | `--app-dir`, `--baseline-manifest`; post also needs `--release-dir` |
 | 2 | `--record`, `--record-sha256`, `--work-dir` | `--domain-fence DIR` and `--check-record` do not build |
 | 3 | `--record`, `--record-sha256`, `--release-dir`, `--baseline-manifest` | `--dry-run`, `--before-readback`, `--backup-id`, `--app-dir`, `--backup-root`, `--check-record` |
 | 4 | `--record`, `--record-sha256`, `--backup-id`, `--confirm` | `--app-dir`, `--backup-root` |
-| 5 | `before` or `after`, `--record`, `--record-sha256`, `--manifest` | `--check-host`, `--judge-cache`, `--baseline-manifest`, `--out-dir` |
+| 5 | `before`, `after`, or `--removed`, `--record`, `--record-sha256`, `--manifest` (for `before`/`after`), `--baseline-manifest` (for `after`/`--removed`) | `--check-host`, `--judge-cache`, `--out-dir` |
+| 6 | `--record`, `--record-sha256`, `--confirm` | `--backup-id`, `--baseline-manifest`, `--release-manifest`, `--release-dir`, `--app-dir`, `--backup-root`, `--dry-run` |
 
 Backup ids look like `biz-<version>-<first 10 hex of COMMIT>-<YYYYMMDD>`. Backups and the switch lock live under `$HOME/biz-backups`.
 
 ## Pins
 
-`NODE_PIN`, `YARN_PIN`, `TOOL_PATH_PIN`, `QA_FROZEN_COMMIT_PIN`, `QA_TOOL_SHA_PIN`, and `QA_LIST_SHA_PIN` are the literal `UNSET`. A script that needs one of them exits immediately and prints `pin not set`. Do not guess the values. The first live baseline those pins will be checked against is version `0.55.340`, commit `e2caa8dc2b3fe47abfcb3f5cdc1755d5269853e3`, 94 files.
+- `NODE_PIN="v22.23.3"`
+- `YARN_PIN="1.22.22"`
+- `TOOL_PATH_PIN="$HOME/toolchains/node-v22.23.3-linux-x64/bin"`
+- `NODE_BIN_SHA_PIN="fde6a4bf8d0562f7751d1a2d6cb9b417c4cfe107bbcb0aa3e9a24e125e348f48"`
+- `QA_FROZEN_COMMIT_PIN="f5d2169b6ce39a3844dc273d27db7dc5a37f6364"`
+- `QA_TOOL_SHA_PIN="553747bf4eae3731a0c58c8137328722729c33243fb31ae5d4d086fbfd533770"`
+- `QA_LIST_SHA_PIN="afe7b512bc13fcc027febb6714e6d39449b51740d700e0f0db7f071e6e78d623"`
+
+`require_pin` still fails closed (`pin not set`) if any pin is ever reset to `UNSET`. The live baseline is version `0.55.340`, commit `e2caa8dc2b3fe47abfcb3f5cdc1755d5269853e3`, 94 files (`e0bbf611213a994a8c296f54c723fc607ef3d49bf3067b83a5e4bc9c57a28778`) plus 7 known residual files.
 
 Host-specific notes, if they are ever required, belong in `$HOME/.config/beamio-biz-publish/ops.conf`, mode `600`, owned by the account that runs the script. Nothing in that file is written into this repository.

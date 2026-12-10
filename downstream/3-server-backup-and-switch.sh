@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Biz publish step 3: back up the live directory, then switch in an accepted release.
 # APP_DIR default /var/www/biz.beamio.app/biz is a server directory name, not a hostname.
+# Before switching, builds both per-file replaced/ backup (and tree/ for step 4) and full-directory rollback point full-<base_version>-<UTC>/.
 # Write order: new files, then changed files other than index.html, then index.html.
 # Never uses rsync --delete. A path present only in the baseline is recorded and left in place.
 # Usage:
@@ -26,7 +27,9 @@ CHECK_RECORD=0
 hash_stdin() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{print $1}'; else shasum -a 256 | awk '{print $1}'; fi; }
 hash_file() { hash_stdin < "$1"; }
 owner_pair() { if stat -c '%u' "$1" >/dev/null 2>&1; then stat -c '%u:%g' "$1"; else stat -f '%u:%g' "$1"; fi; }
+mode_of() { if stat -c '%a' "$1" >/dev/null 2>&1; then stat -c '%a' "$1"; else stat -f '%OLp' "$1"; fi; }
 mtime_of() { if stat -c '%Y' "$1" >/dev/null 2>&1; then stat -c '%Y' "$1"; else stat -f '%m' "$1"; fi; }
+abspath() { python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$1"; }
 
 # ---- CB BEGIN shared publish-record block (byte-identical across the five scripts) ----
 REC_KEYS="VERSION COMMIT TREE PARENT BASE_VERSION BASE_COMMIT10 BASE_MAIN BASE_MANIFEST_SHA BASE_INDEX_SHA BASE_PUBLISH_COUNT MANIFEST_SHA PUBLISH_COUNT YARN_LOCK_SHA NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA"
@@ -131,6 +134,7 @@ case "$RELEASE_DIR" in /*) ;; *) usage_fail "release dir must be absolute" ;; es
 [ -f "$BASELINE_MANIFEST" ] && [ ! -L "$BASELINE_MANIFEST" ] || usage_fail "baseline manifest missing or a symlink"
 [ -f "$RELEASE_DIR/web-files.sha256" ] && [ ! -L "$RELEASE_DIR/web-files.sha256" ] || usage_fail "release manifest missing"
 [ "$(owner_pair "$APP_DIR")" = "$(id -u):$(id -g)" ] || usage_fail "app dir is not owned by the current user"
+ABS_BASELINE_MANIFEST="$(abspath "$BASELINE_MANIFEST")"
 
 COMMIT10="$(printf '%s' "$COMMIT" | cut -c1-10)"
 ver_re="${VERSION//./[.]}"
@@ -139,7 +143,7 @@ if [ -z "$BACKUP_ID" ]; then
   BACKUP_ID="biz-${VERSION}-${COMMIT10}-$(date -u +%Y%m%d)"
 fi
 printf '%s' "$BACKUP_ID" | grep -Eq -- "$BACKUP_RE" || usage_fail "backup id does not match biz-<version>-<commit10>-<yyyymmdd>"
-[ "$(hash_file "$BASELINE_MANIFEST")" = "$BASE_MANIFEST_SHA" ] || { echo "BASELINE-MANIFEST-SHA-MISMATCH" >&2; exit 1; }
+[ "$(hash_file "$ABS_BASELINE_MANIFEST")" = "$BASE_MANIFEST_SHA" ] || { echo "BASELINE-MANIFEST-SHA-MISMATCH" >&2; exit 1; }
 [ "$(hash_file "$RELEASE_DIR/web-files.sha256")" = "$MANIFEST_SHA" ] || { echo "RELEASE-MANIFEST-SHA-MISMATCH" >&2; exit 1; }
 
 if [ "$DRY_RUN" -eq 0 ]; then
@@ -174,18 +178,21 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -f "$REC_COPY"; rm -rf "$WORK"; cleanup_lock' EXIT
-export APP_DIR RELEASE_DIR BASELINE_MANIFEST WORK
+export APP_DIR RELEASE_DIR WORK
+export BASELINE_MANIFEST="$ABS_BASELINE_MANIFEST"
 export BASE_MAIN BASE_INDEX_SHA BASE_PUBLISH_COUNT NEW_MAIN NEW_MAIN_SHA NEW_INDEX_SHA PUBLISH_COUNT
 python3 - <<'PY'
 import hashlib, os, re, sys
 app = os.environ["APP_DIR"]
 rel = os.environ["RELEASE_DIR"]
 work = os.environ["WORK"]
-pat = re.compile(r"^[0-9a-f]{64}  \./[A-Za-z0-9._/-]+$")
+pat_rel = re.compile(r"^[0-9a-f]{64}  \./[A-Za-z0-9._/-]+$")
+pat_base = re.compile(r"^[0-9a-f]{64}  (?:\./)?[A-Za-z0-9._/-]+$")
 
-def load(path):
+def load(path, is_base=False):
     rows = {}
     n = 0
+    pat = pat_base if is_base else pat_rel
     with open(path, "r", encoding="utf-8") as fh:
         for raw in fh:
             line = raw[:-1] if raw.endswith("\n") else raw
@@ -195,8 +202,10 @@ def load(path):
             if not pat.match(line):
                 sys.stderr.write("MANIFEST-LINE-REJECTED\n")
                 sys.exit(1)
-            digest, name = line.split("  ./", 1)
-            if name in rows or name.endswith(".gz") or name.endswith(".br"):
+            digest, name = line.split("  ", 1)
+            if name.startswith("./"):
+                name = name[2:]
+            if name.startswith("/") or "/../" in ("/" + name + "/") or name in (".", "..") or name in rows or name.endswith(".gz") or name.endswith(".br"):
                 sys.stderr.write("MANIFEST-LINE-REJECTED\n")
                 sys.exit(1)
             rows[name] = digest
@@ -216,8 +225,8 @@ def refuse_links(root):
                 sys.stderr.write("SYMLINK-REJECTED\n")
                 sys.exit(1)
 
-base, base_n = load(os.environ["BASELINE_MANIFEST"])
-release, rel_n = load(os.path.join(rel, "web-files.sha256"))
+base, base_n = load(os.environ["BASELINE_MANIFEST"], is_base=True)
+release, rel_n = load(os.path.join(rel, "web-files.sha256"), is_base=False)
 if str(base_n) != os.environ["BASE_PUBLISH_COUNT"] or str(rel_n) != os.environ["PUBLISH_COUNT"]:
     sys.stderr.write("PUBLISH-COUNT-MISMATCH\n")
     sys.exit(1)
@@ -277,31 +286,154 @@ fi
 
 DEST="$BACKUP_ROOT/$BACKUP_ID"
 [ ! -e "$DEST" ] || { echo "BACKUP-ID-EXISTS" >&2; exit 1; }
+UTC_STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+FULL_BK="$BACKUP_ROOT/full-${BASE_VERSION}-${UTC_STAMP}"
+[ ! -e "$FULL_BK" ] || { echo "BACKUP-VERIFY-FAILED: full backup exists" >&2; exit 1; }
+
 mkdir "$DEST"
+mkdir -p "$DEST/replaced"
 cp "$WORK/added.list" "$WORK/changed.list" "$WORK/unchanged.list" "$WORK/removed.list" "$DEST/"
-python3 - "$APP_DIR" "$DEST/tree" <<'PY'
-import os, shutil, sys
-src, dst = sys.argv[1], sys.argv[2]
-os.makedirs(dst)
+
+# 1) Full-directory rollback point copy (preserve owner/group/mode/timestamps) and verify before switch
+mkdir -p "$FULL_BK"
+cp -a "$APP_DIR/." "$FULL_BK/"
+if command -v sha256sum >/dev/null 2>&1; then
+  ( cd "$FULL_BK" && sha256sum --strict --quiet -c "$ABS_BASELINE_MANIFEST" ) || { echo "BACKUP-VERIFY-FAILED: full backup sha256sum -c failed" >&2; exit 1; }
+fi
+python3 - "$FULL_BK" "$ABS_BASELINE_MANIFEST" "$DEST/FULL-BACKUP-VERIFY.txt" "${FULL_BK}-VERIFY.txt" "$UTC_STAMP" <<'PY'
+import hashlib, os, re, sys
+full_bk, manifest_path, dest_rec, side_rec, utc_stamp = sys.argv[1:6]
+pat = re.compile(r"^[0-9a-f]{64}  (?:\./)?[A-Za-z0-9._/-]+$")
+expected_extras = [
+    ("static/js/741.36bb766d.chunk.js", "dba4a5fe50a501fcd97dbf989a84134f9549ac72d6ec80950f2714a9a1224b4e"),
+    ("static/js/741.36bb766d.chunk.js.map", "16a03a5270c736431d9e2d2d5559c61766368251e81edd3d9daa152e2527e87a"),
+    ("static/js/beamio-chat-gossip.ee5c484d.chunk.js", "55d806bf9eb78e4891b885d3eb1181c8f485df406188f71a2ecea66d2f3f438a"),
+    ("static/js/beamio-chat-gossip.ee5c484d.chunk.js.map", "e7c5c8e98b8c2b4658b2e00ecec418e769b74e18b4f34f6e4cb237ef61448b0e"),
+    ("static/js/main.9b9b50b6.js", "d42fbad38ba730aa2779423b57f9033b1529efc326466a5d3c2450e02cbdd020"),
+    ("static/js/main.9b9b50b6.js.LICENSE.txt", "8c38a95eeb18062430d508c4548016405b077dad1df9042136501ac635ccfd2b"),
+    ("static/js/main.9b9b50b6.js.map", "6b4206bb78c106f483bfa34fa3667e2a3963b5ace82f92c64cbc350b563368a7"),
+]
+
+def file_sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+lines = [
+    "full_backup_dir=" + full_bk,
+    "baseline_manifest=" + manifest_path,
+    "utc=" + utc_stamp,
+]
+base_count = 0
+with open(manifest_path, "r", encoding="utf-8") as fh:
+    for raw in fh:
+        line = raw[:-1] if raw.endswith("\n") else raw
+        if not line:
+            continue
+        if not pat.match(line):
+            sys.stderr.write("BACKUP-VERIFY-FAILED: bad baseline line\n")
+            sys.exit(1)
+        want, rel = line.split("  ", 1)
+        if rel.startswith("./"):
+            rel = rel[2:]
+        fp = os.path.join(full_bk, rel)
+        if not os.path.isfile(fp) or os.path.islink(fp):
+            sys.stderr.write("BACKUP-VERIFY-FAILED: missing " + rel + "\n")
+            sys.exit(1)
+        got = file_sha(fp)
+        if got != want:
+            sys.stderr.write("BACKUP-VERIFY-FAILED: baseline mismatch " + rel + "\n")
+            sys.exit(1)
+        base_count += 1
+lines.append("baseline_check=PASS count=%d" % base_count)
+
+for rel, want in expected_extras:
+    fp = os.path.join(full_bk, rel)
+    if not os.path.isfile(fp) or os.path.islink(fp):
+        sys.stderr.write("BACKUP-VERIFY-FAILED: missing extra " + rel + "\n")
+        sys.exit(1)
+    got = file_sha(fp)
+    if got != want:
+        sys.stderr.write("BACKUP-VERIFY-FAILED: extra mismatch " + rel + "\n")
+        sys.exit(1)
+    lines.append("extra_check=PASS path=%s sha256=%s" % (rel, got))
+
+lines.append("status=PASS")
+body = "\n".join(lines) + "\n"
+for out_path in (dest_rec, side_rec):
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write(body)
+PY
+
+# 2) Retain per-file replaced/ backup and tree/ backup (for step 4 targeted rollback)
+python3 - "$APP_DIR" "$DEST/tree" "$DEST/replaced" "$DEST/changed.list" "$DEST/replaced.sha256" <<'PY'
+import hashlib, os, shutil, sys
+src, tree_dst, rep_dst, changed_list, rep_sha_out = sys.argv[1:6]
+
+def file_sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+os.makedirs(tree_dst)
 for dirpath, dirnames, filenames in os.walk(src):
     rel = os.path.relpath(dirpath, src)
-    target = dst if rel == "." else os.path.join(dst, rel)
+    target = tree_dst if rel == "." else os.path.join(tree_dst, rel)
     os.makedirs(target, exist_ok=True)
     for name in filenames:
         sp = os.path.join(dirpath, name)
         if os.path.islink(sp):
             sys.stderr.write("SYMLINK-REJECTED\n")
             sys.exit(1)
-        shutil.copy2(sp, os.path.join(target, name))
+        dp = os.path.join(target, name)
+        shutil.copy2(sp, dp)
+        if file_sha(dp) != file_sha(sp):
+            sys.stderr.write("BACKUP-VERIFY-FAILED: tree copy mismatch\n")
+            sys.exit(1)
+
+rep_rows = []
+with open(changed_list, "r", encoding="utf-8") as fh:
+    for raw in fh:
+        rel = raw.strip()
+        if not rel:
+            continue
+        sp = os.path.join(src, rel)
+        if not os.path.isfile(sp) or os.path.islink(sp):
+            sys.stderr.write("BACKUP-VERIFY-FAILED: missing live changed target " + rel + "\n")
+            sys.exit(1)
+        dp = os.path.join(rep_dst, rel)
+        os.makedirs(os.path.dirname(dp), exist_ok=True)
+        shutil.copy2(sp, dp)
+        s_sha = file_sha(sp)
+        if file_sha(dp) != s_sha:
+            sys.stderr.write("BACKUP-VERIFY-FAILED: replaced copy mismatch " + rel + "\n")
+            sys.exit(1)
+        rep_rows.append("%s  ./%s\n" % (s_sha, rel))
+
+with open(rep_sha_out, "w", encoding="utf-8") as fh:
+    fh.writelines(rep_rows)
 PY
 
 : > "$DEST/switch-order.txt"
 apply_one() {
-  local rel="$1" dest tmp
+  local rel="$1" dest tmp mode want
   dest="$APP_DIR/$rel"
+  if [ -e "$dest" ]; then
+    mode="$(mode_of "$dest")"
+  else
+    mode="644"
+  fi
+  want="$(awk -v r="./$rel" '$2==r{print $1; exit}' "$RELEASE_DIR/web-files.sha256")"
+  [ -n "$want" ] || { echo "SWITCH-MISSING-HASH: $rel" >&2; exit 1; }
   mkdir -p "$(dirname "$dest")"
   tmp="$(mktemp "${APP_DIR}/.beamio-release.XXXXXX")"
   cp "$RELEASE_DIR/$rel" "$tmp"
+  chmod "$mode" "$tmp"
+  [ "$(hash_file "$tmp")" = "$want" ] || { rm -f "$tmp"; echo "TEMP-HASH-MISMATCH: $rel" >&2; exit 1; }
   mv -f "$tmp" "$dest"
   printf '%s\n' "$rel" >> "$DEST/switch-order.txt"
 }
@@ -340,4 +472,15 @@ with open(os.path.join(rel, "web-files.sha256"), "r", encoding="utf-8") as fh:
             sys.exit(1)
 print("SWITCH-OK")
 PY
-echo "SWITCH-OK backup-id=$BACKUP_ID"
+cp "$RELEASE_DIR/web-files.sha256" "$DEST/release-web-files.sha256"
+{
+  printf 'status=switched\n'
+  printf 'backup_id=%s\n' "$BACKUP_ID"
+  printf 'version=%s\n' "$VERSION"
+  printf 'commit=%s\n' "$COMMIT"
+  printf 'record_sha256=%s\n' "$RECORD_SHA"
+  printf 'manifest_sha256=%s\n' "$MANIFEST_SHA"
+  printf 'full_backup_dir=%s\n' "$FULL_BK"
+  printf 'utc=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > "$DEST/SWITCH-RESULT.txt"
+echo "SWITCH-OK backup-id=$BACKUP_ID full-backup=$FULL_BK"

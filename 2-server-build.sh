@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Biz publish step 2: clone the recorded commit, test, scan, and build twice.
 # Source: https://github.com/CoNET-project/SilentPassUI.git branch cashtrees.
-# Pins stay the literal UNSET until a later order fills measured values.
 # --domain-fence and --check-record return before any pin check and do not build.
 # Usage:
 #   2-server-build.sh --domain-fence DIR
@@ -11,12 +10,13 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-NODE_PIN=UNSET
-YARN_PIN=UNSET
-TOOL_PATH_PIN=UNSET
-QA_FROZEN_COMMIT_PIN=UNSET
-QA_TOOL_SHA_PIN=UNSET
-QA_LIST_SHA_PIN=UNSET
+NODE_PIN="v22.23.3"
+YARN_PIN="1.22.22"
+TOOL_PATH_PIN="$HOME/toolchains/node-v22.23.3-linux-x64/bin"
+NODE_BIN_SHA_PIN="fde6a4bf8d0562f7751d1a2d6cb9b417c4cfe107bbcb0aa3e9a24e125e348f48"
+QA_FROZEN_COMMIT_PIN="f5d2169b6ce39a3844dc273d27db7dc5a37f6364"
+QA_TOOL_SHA_PIN="553747bf4eae3731a0c58c8137328722729c33243fb31ae5d4d086fbfd533770"
+QA_LIST_SHA_PIN="afe7b512bc13fcc027febb6714e6d39449b51740d700e0f0db7f071e6e78d623"
 REPO_URL="https://github.com/CoNET-project/SilentPassUI.git"
 BRANCH="cashtrees"
 
@@ -37,6 +37,17 @@ check_ops_conf() {
   if stat -c '%a' "$f" >/dev/null 2>&1; then mode="$(stat -c '%a' "$f")"; else mode="$(stat -f '%OLp' "$f")"; fi
   [ "$mode" = "600" ] || { echo "OPS-CONF-REJECTED" >&2; exit 1; }
   [ "$(owner_pair "$f")" = "$(id -u):$(id -g)" ] || { echo "OPS-CONF-REJECTED" >&2; exit 1; }
+}
+assert_git_host() {
+  python3 - "$1" <<'PY'
+import sys
+from urllib.parse import urlparse
+u = urlparse(sys.argv[1])
+host = (u.hostname or "").lower()
+if u.scheme != "https" or u.username or u.password or host != "github.com" or u.port not in (None, 443):
+    sys.stderr.write("HOST-REFUSED\n")
+    sys.exit(1)
+PY
 }
 domain_fence() {
   python3 - "$1" <<'PY'
@@ -158,7 +169,7 @@ while [ $# -gt 0 ]; do
     --work-dir) WORK_DIR="${2:-}"; shift 2 ;;
     --domain-fence) FENCE_DIR="${2:-}"; shift 2 ;;
     --check-record) CHECK_RECORD=1; shift ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
     *) usage_fail "unknown argument: $1" ;;
   esac
 done
@@ -179,17 +190,23 @@ stage_record
 require_pin NODE_PIN "$NODE_PIN"
 require_pin YARN_PIN "$YARN_PIN"
 require_pin TOOL_PATH_PIN "$TOOL_PATH_PIN"
+require_pin NODE_BIN_SHA_PIN "$NODE_BIN_SHA_PIN"
 require_pin QA_FROZEN_COMMIT_PIN "$QA_FROZEN_COMMIT_PIN"
 require_pin QA_TOOL_SHA_PIN "$QA_TOOL_SHA_PIN"
 require_pin QA_LIST_SHA_PIN "$QA_LIST_SHA_PIN"
 check_ops_conf
 case "$TOOL_PATH_PIN" in
-  /*) export PATH="${TOOL_PATH_PIN}:${PATH}" ;;
+  /*) ;;
   *) echo "pin not set: TOOL_PATH_PIN" >&2; exit 1 ;;
 esac
-[ "$(node -v)" = "$NODE_PIN" ] || { echo "NODE-PIN-MISMATCH" >&2; exit 1; }
+NODE_BIN="$TOOL_PATH_PIN/node"
+[ -f "$NODE_BIN" ] && [ ! -L "$NODE_BIN" ] || { echo "NODE-BIN-SHA-MISMATCH" >&2; exit 1; }
+[ "$(hash_file "$NODE_BIN")" = "$NODE_BIN_SHA_PIN" ] || { echo "NODE-BIN-SHA-MISMATCH" >&2; exit 1; }
+export PATH="${TOOL_PATH_PIN}:${PATH}"
+[ "$("$NODE_BIN" -v)" = "$NODE_PIN" ] || { echo "NODE-PIN-MISMATCH" >&2; exit 1; }
 [ "$(yarn -v)" = "$YARN_PIN" ] || { echo "YARN-PIN-MISMATCH" >&2; exit 1; }
 [ "$COMMIT" = "$QA_FROZEN_COMMIT_PIN" ] || { echo "QA-COMMIT-PIN-MISMATCH" >&2; exit 1; }
+assert_git_host "$REPO_URL"
 
 mkdir -p "$WORK_DIR"
 CLONE="$WORK_DIR/src"
@@ -289,7 +306,7 @@ if not names:
 print(names[0])
 PY
 )"
-  neg_email="$(printf 'negctl\100invalid.local')"
+  neg_email="negctl-local"
   local src_file
   src_file="$(git -C "$CLONE" ls-files 'src/*.ts' 'src/*.tsx' 'src/*.js' | head -n 1)"
   [ -n "$src_file" ] || { echo "NEGCTL-NO-SOURCE" >&2; exit 1; }

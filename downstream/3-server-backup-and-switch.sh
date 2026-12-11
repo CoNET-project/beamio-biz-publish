@@ -305,13 +305,24 @@ import hashlib, os, re, sys
 full_bk, manifest_path, dest_rec, side_rec, utc_stamp = sys.argv[1:6]
 pat = re.compile(r"^[0-9a-f]{64}  (?:\./)?[A-Za-z0-9._/-]+$")
 expected_extras = [
-    ("static/js/741.36bb766d.chunk.js", "dba4a5fe50a501fcd97dbf989a84134f9549ac72d6ec80950f2714a9a1224b4e"),
+    ("static/css/main.88033484.css.map", "1a7aa8e2814dcc4364c0b8cedd2a66891db3b1ef7a2711c0901d0fefc5369fab"),
+    ("static/js/453.781ec70c.chunk.js.map", "b4ec71faea52234e9aa277421dc23e87182e67dbf96b5c7301d599eaa8aae84f"),
+    ("static/js/726.0b778bf9.chunk.js.map", "c4e51ecc128c84320c49e9c7823f225dd29faf2e78951c3f9038851a204d44f0"),
     ("static/js/741.36bb766d.chunk.js.map", "16a03a5270c736431d9e2d2d5559c61766368251e81edd3d9daa152e2527e87a"),
+    ("static/js/741.d9d7c4ea.chunk.js", "aed8ec8cd9b6f4dc675c6f97648dfaaecb92b3f3f7887564036b27eacfaffe1e"),
+    ("static/js/741.d9d7c4ea.chunk.js.map", "1f4dd29763af8d08ef396e67f0f9c764fae63f1e8f0df66c3d09cf7c5108346f"),
+    ("static/js/749.625c6158.chunk.js.map", "e0f450c9bdefaf2a01bb29388bae23a515608b6b009b8453ca90ae14cb2ffe06"),
+    ("static/js/798.b386445c.chunk.js.map", "5b2bf23c17970d7a0464a933452c18de270a331e7b32b5c2a90b9b7b5ca124f5"),
+    ("static/js/833.f126019c.chunk.js.map", "d06a86c4286ba1612e6de53bdd058d33bb75838ebb9190e6759acd3a5757d367"),
+    ("static/js/beamio-chat-gossip.4e8b5188.chunk.js.map", "5ab2f4035f3b879d94b50d521c066a12537b1d88c248aafda8919966dcb5e97b"),
     ("static/js/beamio-chat-gossip.ee5c484d.chunk.js", "55d806bf9eb78e4891b885d3eb1181c8f485df406188f71a2ecea66d2f3f438a"),
     ("static/js/beamio-chat-gossip.ee5c484d.chunk.js.map", "e7c5c8e98b8c2b4658b2e00ecec418e769b74e18b4f34f6e4cb237ef61448b0e"),
     ("static/js/main.9b9b50b6.js", "d42fbad38ba730aa2779423b57f9033b1529efc326466a5d3c2450e02cbdd020"),
     ("static/js/main.9b9b50b6.js.LICENSE.txt", "8c38a95eeb18062430d508c4548016405b077dad1df9042136501ac635ccfd2b"),
     ("static/js/main.9b9b50b6.js.map", "6b4206bb78c106f483bfa34fa3667e2a3963b5ace82f92c64cbc350b563368a7"),
+    ("static/js/main.a0b1bfbb.js", "6b73ed39d1cf0b94ae22f5bd5548df9ccf4481cb9656d429af614c86437e536a"),
+    ("static/js/main.a0b1bfbb.js.LICENSE.txt", "8c38a95eeb18062430d508c4548016405b077dad1df9042136501ac635ccfd2b"),
+    ("static/js/main.a0b1bfbb.js.map", "65f08c231b5f054febb6153e45d55d1a91f2450866d75eedce767adb6bf22fb0"),
 ]
 
 def file_sha(path):

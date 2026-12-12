@@ -6,11 +6,11 @@ Server-side publish scripts for the Beamio merchant console. The server clones a
 
 ## Order
 
-1. `downstream/1-server-precheck.sh --phase pre` checks the toolchain (including `NODE_BIN_SHA_PIN`), the recorded commit, the 85-file `0.55.341` baseline (`$HOME/biz-rel-0.55.341-f5d2169b6c/phase1-pm-20261210/formal/build-a/web-files.sha256`), and the 18 known residual files (`UNEXPECTED-EXTRA` if anything else or any hash differs).
+1. `downstream/1-server-precheck.sh --phase pre` checks the toolchain (including `NODE_BIN_SHA_PIN`), the recorded commit, the 85-file `0.55.342` baseline (`$HOME/biz-rel-0.55.342-62c3e2a83d/work/build-a/web-files.sha256`), and the 20 known residual files (`UNEXPECTED-EXTRA` if anything else or any hash differs).
 2. `2-server-build.sh` verifies `NODE_BIN_SHA_PIN` before running `node`, installs with `yarn install --frozen-lockfile`, runs the test suite, runs the freeze scan and four local probes, then builds twice.
 3. `downstream/5-public-readback.sh before` reads `https://biz.beamio.ca/biz/` only and produces `READBACK-RESULT.txt`.
 4. `downstream/1-server-precheck.sh --phase post` checks the accepted build against the same record.
-5. `downstream/3-server-backup-and-switch.sh` builds both per-file `replaced/` (plus `tree/` for step 4) and the full-directory rollback point `$HOME/biz-backups/full-0.55.341-<UTC>/`, verifies both against the 85-file baseline and 18 extra files (`BACKUP-VERIFY-FAILED` on mismatch before switching), switches files with `index.html` last, and records `status=switched` in `SWITCH-RESULT.txt`.
+5. `downstream/3-server-backup-and-switch.sh` builds both per-file `replaced/` (plus `tree/` for step 4) and the full-directory rollback point `$HOME/biz-backups/full-0.55.342-<UTC>/`, verifies both against the 85-file baseline and 20 extra files (`BACKUP-VERIFY-FAILED` on mismatch before switching), switches files with `index.html` last, and records `status=switched` in `SWITCH-RESULT.txt`.
 6. `downstream/5-public-readback.sh after` reads `https://biz.beamio.ca/biz/` only.
 7. `downstream/6-server-remove-listed.sh` runs only after switch (`SWITCH-RESULT.txt` has `status=switched`), backs up each of the 16 listed files into `$HOME/biz-backups/<backup-id>/removed/` with sha256 verification before single-file removal, and skips `IN-NEW-BUILD` or refuses `SHA-MISMATCH`.
 8. `downstream/5-public-readback.sh --removed` checks all 16 paths on `https://biz.beamio.ca/biz/` (`REMOVED-404`, `SPA-FALLBACK-OK`, or exits non-zero on `STILL-SERVED`; exits 3 on `CACHE-UNCERTAIN`).
@@ -21,7 +21,7 @@ To roll back one switch, run `downstream/4-server-targeted-rollback.sh` with `--
 
 ## Full-Directory Rollback Point
 
-Before switching, step 3 copies the entire live biz directory (preserving ownership, permissions, and timestamps) to `$HOME/biz-backups/full-0.55.341-<UTC>/`, runs `sha256sum -c` on the 85-file baseline inside that copy, and checks each of the 18 extra files, writing verification records alongside the backup. This full-directory snapshot is for manual recovery reference only; `downstream/4-server-targeted-rollback.sh` does not read it automatically.
+Before switching, step 3 copies the entire live biz directory (preserving ownership, permissions, and timestamps) to `$HOME/biz-backups/full-0.55.342-<UTC>/`, runs `sha256sum -c` on the 85-file baseline inside that copy, and checks each of the 20 extra files, writing verification records alongside the backup. This full-directory snapshot is for manual recovery reference only; `downstream/4-server-targeted-rollback.sh` does not read it automatically.
 
 ## Record
 
@@ -48,10 +48,10 @@ Backup ids look like `biz-<version>-<first 10 hex of COMMIT>-<YYYYMMDD>`. Backup
 - `YARN_PIN="1.22.22"`
 - `TOOL_PATH_PIN="$HOME/toolchains/node-v22.23.3-linux-x64/bin"`
 - `NODE_BIN_SHA_PIN="fde6a4bf8d0562f7751d1a2d6cb9b417c4cfe107bbcb0aa3e9a24e125e348f48"`
-- `QA_FROZEN_COMMIT_PIN="62c3e2a83da669ec8366b08906202782d663b9d2"`
+- `QA_FROZEN_COMMIT_PIN="02026cf7f20a508e5700e98f6b76a877da5329a2"`
 - `QA_TOOL_SHA_PIN="553747bf4eae3731a0c58c8137328722729c33243fb31ae5d4d086fbfd533770"`
 - `QA_LIST_SHA_PIN="afe7b512bc13fcc027febb6714e6d39449b51740d700e0f0db7f071e6e78d623"`
 
-`require_pin` still fails closed (`pin not set`) if any pin is ever reset to `UNSET`. The live baseline is version `0.55.341`, commit `f5d2169b6ce39a3844dc273d27db7dc5a37f6364`, 85 files (`782fffb5719088c7a46c0eaefb21562c7d2d3bf45f3cfa53f12f3db8df588968`) plus 18 known residual files.
+`require_pin` still fails closed (`pin not set`) if any pin is ever reset to `UNSET`. The live baseline is version `0.55.342`, commit `62c3e2a83da669ec8366b08906202782d663b9d2`, 85 files (`4c2202acfc18ce445eb253cf790c3c3be1b50eec0ad6decafb0f78ccd664ee5e`) plus 20 known residual files.
 
 Host-specific notes, if they are ever required, belong in `$HOME/.config/beamio-biz-publish/ops.conf`, mode `600`, owned by the account that runs the script. Nothing in that file is written into this repository.

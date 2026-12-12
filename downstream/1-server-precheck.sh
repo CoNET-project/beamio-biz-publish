@@ -13,15 +13,15 @@ YARN_PIN="1.22.22"
 TOOL_PATH_PIN="$HOME/toolchains/node-v22.23.3-linux-x64/bin"
 NODE_BIN_SHA_PIN="fde6a4bf8d0562f7751d1a2d6cb9b417c4cfe107bbcb0aa3e9a24e125e348f48"
 APP_DIR="/var/www/biz.beamio.app/biz"
-BASELINE_MANIFEST="$HOME/biz-rel-0.55.341-f5d2169b6c/phase1-pm-20261210/formal/build-a/web-files.sha256"
+BASELINE_MANIFEST="$HOME/biz-rel-0.55.342-62c3e2a83d/work/build-a/web-files.sha256"
 REPO_URL="https://github.com/CoNET-project/SilentPassUI.git"
 BRANCH="cashtrees"
-KNOWN_BASE_VERSION="0.55.341"
-KNOWN_BASE_COMMIT="f5d2169b6ce39a3844dc273d27db7dc5a37f6364"
-KNOWN_BASE_INDEX_SHA="a0ba45057e139ddd27eec1b6cec84b1dec6a9cb89cf1018bd4b44298e95dde7d"
-KNOWN_BASE_MAIN="main.c241107a.js"
-KNOWN_BASE_MAIN_SHA="ac13b920e4d1074b073afcf9305c3399b1f7c2114e3cf13870996850481220f6"
-KNOWN_BASE_MANIFEST_SHA="782fffb5719088c7a46c0eaefb21562c7d2d3bf45f3cfa53f12f3db8df588968"
+KNOWN_BASE_VERSION="0.55.342"
+KNOWN_BASE_COMMIT="62c3e2a83da669ec8366b08906202782d663b9d2"
+KNOWN_BASE_INDEX_SHA="92165d9f26fd847a7ddf9f3d15db5ff5b41ceee14a2717456f970c0d3c62dd28"
+KNOWN_BASE_MAIN="main.f3defa54.js"
+KNOWN_BASE_MAIN_SHA="ac9758261870551e702c490f9b9c32c2e2ebffeefcef7209bfea46070c1ed6d2"
+KNOWN_BASE_MANIFEST_SHA="4c2202acfc18ce445eb253cf790c3c3be1b50eec0ad6decafb0f78ccd664ee5e"
 KNOWN_BASE_COUNT="85"
 
 hash_stdin() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | awk '{print $1}'; else shasum -a 256 | awk '{print $1}'; fi; }
@@ -184,8 +184,8 @@ expected_extras = {
     "static/css/main.88033484.css.map": "1a7aa8e2814dcc4364c0b8cedd2a66891db3b1ef7a2711c0901d0fefc5369fab",
     "static/js/453.781ec70c.chunk.js.map": "b4ec71faea52234e9aa277421dc23e87182e67dbf96b5c7301d599eaa8aae84f",
     "static/js/726.0b778bf9.chunk.js.map": "c4e51ecc128c84320c49e9c7823f225dd29faf2e78951c3f9038851a204d44f0",
+    "static/js/741.36bb766d.chunk.js": "dba4a5fe50a501fcd97dbf989a84134f9549ac72d6ec80950f2714a9a1224b4e",
     "static/js/741.36bb766d.chunk.js.map": "16a03a5270c736431d9e2d2d5559c61766368251e81edd3d9daa152e2527e87a",
-    "static/js/741.d9d7c4ea.chunk.js": "aed8ec8cd9b6f4dc675c6f97648dfaaecb92b3f3f7887564036b27eacfaffe1e",
     "static/js/741.d9d7c4ea.chunk.js.map": "1f4dd29763af8d08ef396e67f0f9c764fae63f1e8f0df66c3d09cf7c5108346f",
     "static/js/749.625c6158.chunk.js.map": "e0f450c9bdefaf2a01bb29388bae23a515608b6b009b8453ca90ae14cb2ffe06",
     "static/js/798.b386445c.chunk.js.map": "5b2bf23c17970d7a0464a933452c18de270a331e7b32b5c2a90b9b7b5ca124f5",
@@ -199,6 +199,8 @@ expected_extras = {
     "static/js/main.a0b1bfbb.js": "6b73ed39d1cf0b94ae22f5bd5548df9ccf4481cb9656d429af614c86437e536a",
     "static/js/main.a0b1bfbb.js.LICENSE.txt": "8c38a95eeb18062430d508c4548016405b077dad1df9042136501ac635ccfd2b",
     "static/js/main.a0b1bfbb.js.map": "65f08c231b5f054febb6153e45d55d1a91f2450866d75eedce767adb6bf22fb0",
+    "static/js/main.c241107a.js": "ac13b920e4d1074b073afcf9305c3399b1f7c2114e3cf13870996850481220f6",
+    "static/js/main.c241107a.js.LICENSE.txt": "8c38a95eeb18062430d508c4548016405b077dad1df9042136501ac635ccfd2b",
 }
 
 def file_sha(path):
@@ -273,7 +275,7 @@ for rel, want in expected_extras.items():
         sys.stderr.write("UNEXPECTED-EXTRA: " + rel + "\n")
         sys.exit(1)
 PY
-  echo "PRECHECK-OK phase=pre baseline=$KNOWN_BASE_COUNT extras=18"
+  echo "PRECHECK-OK phase=pre baseline=$KNOWN_BASE_COUNT extras=20"
 else
   [ -n "$RELEASE_DIR" ] || usage_fail "post phase requires --release-dir"
   [ -d "$RELEASE_DIR" ] && [ ! -L "$RELEASE_DIR" ] || { echo "RELEASE-DIR-MISSING" >&2; exit 1; }

@@ -308,8 +308,8 @@ expected_extras = [
     ("static/css/main.88033484.css.map", "1a7aa8e2814dcc4364c0b8cedd2a66891db3b1ef7a2711c0901d0fefc5369fab"),
     ("static/js/453.781ec70c.chunk.js.map", "b4ec71faea52234e9aa277421dc23e87182e67dbf96b5c7301d599eaa8aae84f"),
     ("static/js/726.0b778bf9.chunk.js.map", "c4e51ecc128c84320c49e9c7823f225dd29faf2e78951c3f9038851a204d44f0"),
+    ("static/js/741.36bb766d.chunk.js", "dba4a5fe50a501fcd97dbf989a84134f9549ac72d6ec80950f2714a9a1224b4e"),
     ("static/js/741.36bb766d.chunk.js.map", "16a03a5270c736431d9e2d2d5559c61766368251e81edd3d9daa152e2527e87a"),
-    ("static/js/741.d9d7c4ea.chunk.js", "aed8ec8cd9b6f4dc675c6f97648dfaaecb92b3f3f7887564036b27eacfaffe1e"),
     ("static/js/741.d9d7c4ea.chunk.js.map", "1f4dd29763af8d08ef396e67f0f9c764fae63f1e8f0df66c3d09cf7c5108346f"),
     ("static/js/749.625c6158.chunk.js.map", "e0f450c9bdefaf2a01bb29388bae23a515608b6b009b8453ca90ae14cb2ffe06"),
     ("static/js/798.b386445c.chunk.js.map", "5b2bf23c17970d7a0464a933452c18de270a331e7b32b5c2a90b9b7b5ca124f5"),
@@ -323,6 +323,8 @@ expected_extras = [
     ("static/js/main.a0b1bfbb.js", "6b73ed39d1cf0b94ae22f5bd5548df9ccf4481cb9656d429af614c86437e536a"),
     ("static/js/main.a0b1bfbb.js.LICENSE.txt", "8c38a95eeb18062430d508c4548016405b077dad1df9042136501ac635ccfd2b"),
     ("static/js/main.a0b1bfbb.js.map", "65f08c231b5f054febb6153e45d55d1a91f2450866d75eedce767adb6bf22fb0"),
+    ("static/js/main.c241107a.js", "ac13b920e4d1074b073afcf9305c3399b1f7c2114e3cf13870996850481220f6"),
+    ("static/js/main.c241107a.js.LICENSE.txt", "8c38a95eeb18062430d508c4548016405b077dad1df9042136501ac635ccfd2b"),
 ]
 
 def file_sha(path):
